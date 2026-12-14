@@ -78,7 +78,7 @@ let lastKey = current();
 window.addEventListener('hashchange', () => {
   const k = current();
   render();
-  if (k !== lastKey) window.scrollTo(0, 0);
+  if (k !== lastKey) main.scrollTop = 0;
   lastKey = k;
 });
 subscribe(() => { applyTheme(); render(); });
