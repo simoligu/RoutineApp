@@ -12,6 +12,7 @@ export function defaults() {
       breaks: [],          // [{id, from, to, label}] periodi senza lezioni (vacanze)
       dayStart: '07:00',   // vista settimanale
       dayEnd: '23:00',
+      theme: { mode: 'auto', accent: 'indigo' }, // mode: auto | light | dark
     },
     lessons: [],           // [{id, course, weekday 1-7, start, end, room}]
     exams: [],             // [{id, course, date, time, duration, location, notes, cfu, grade}]
@@ -26,6 +27,7 @@ export function defaults() {
       preferred: 'evening', // morning | lunch | afternoon | evening
       skipExamDays: true,
       split: ['Push', 'Pull', 'Gambe'],
+      rest: 90,            // secondi di recupero predefiniti
       sessions: [],        // [{id, date, start, end, workout, done}]
     },
     diet: {
@@ -34,6 +36,22 @@ export function defaults() {
       customFoods: [],     // [{id, name, brand, kcal, p, c, f, portions}]
       recent: [],          // snapshot alimenti usati di recente
       log: {},             // { 'YYYY-MM-DD': [{id, meal, grams, food:{...}}] }
+      recipes: [],         // [{id, name, servings, ingredients:[{food, grams}]}]
+    },
+    libretto: {
+      cfuTotal: 120,       // CFU del corso di laurea
+      lode: 30,            // valore della lode nella media
+      items: [],           // [{id, name, cfu, year, grade, lode, pass:'grade'|'idoneo'|'', date}]
+    },
+    study: {
+      pomodoro: { focus: 25, short: 5, long: 15, every: 4, autoBreak: false, sound: true },
+      timer: { phase: 'focus', running: false, endsAt: 0, remaining: 25 * 60000, duration: 25 * 60000, course: '', cycle: 0 },
+      sessions: [],        // [{id, date, start, minutes, course}]
+    },
+    sleep: {
+      target: 8,           // ore
+      prep: 60,            // minuti per prepararsi prima del primo impegno
+      log: {},             // { 'YYYY-MM-DD' (giorno del risveglio): {bed, wake, quality, note} }
     },
   };
 }
@@ -46,10 +64,27 @@ function merge(def, obj) {
   return out;
 }
 
+// Adegua i dati salvati da versioni precedenti dell'app.
+function migrate(st) {
+  if (!st.libretto.migrated) {
+    // i voti inseriti negli esami finiscono nel libretto
+    for (const e of st.exams) {
+      if (!e.grade || st.libretto.items.some((i) => i.name.toLowerCase() === e.course.toLowerCase())) continue;
+      const m = String(e.grade).trim().match(/^(\d{2})\s*(l|e lode)?$/i);
+      st.libretto.items.push({
+        id: 'l' + Math.random().toString(36).slice(2, 9), name: e.course, cfu: Number(e.cfu) || 0, year: 1,
+        grade: m ? Number(m[1]) : '', lode: !!(m && m[2]), pass: m ? 'grade' : 'idoneo', date: e.date,
+      });
+    }
+    st.libretto.migrated = true;
+  }
+  return st;
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? merge(defaults(), JSON.parse(raw)) : defaults();
+    return migrate(raw ? merge(defaults(), JSON.parse(raw)) : defaults());
   } catch (e) {
     console.warn('Dati non leggibili, uso i default', e);
     return defaults();
@@ -75,7 +110,7 @@ export function exportJSON() { return JSON.stringify(state, null, 2); }
 export function importJSON(text) {
   const data = JSON.parse(text);
   if (!isObj(data) || !('lessons' in data || 'diet' in data)) throw new Error('File non valido');
-  state = merge(defaults(), data);
+  state = migrate(merge(defaults(), data));
   save();
 }
 

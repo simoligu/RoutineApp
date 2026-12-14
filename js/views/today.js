@@ -5,6 +5,8 @@ import { icon, ring } from '../ui.js';
 import { itemsFor, suggestGym } from '../agenda.js';
 import { agendaList, addMenu, editExam, editGym, nextWorkout, openItem } from '../editors.js';
 import { dayTotals, addFood, macroBars } from './diet.js';
+import { sleepCard } from './sleep.js';
+import { studyMinutes, fmtMin } from './pomodoro.js';
 
 export function render() {
   const st = get();
@@ -58,6 +60,8 @@ export function render() {
       h('button', { class: 'btn small primary', type: 'button', onclick: () => addFood(undefined, today) }, icon('plus', 'ic small'), 'Aggiungi cibo')));
 
   const tomorrow = itemsFor(addDaysISO(today, 1));
+  const sleepFirst = hr < 12 && !st.sleep.log[today];
+  const studied = studyMinutes(today);
 
   return {
     title: 'Oggi',
@@ -65,12 +69,14 @@ export function render() {
     el: h('div', { class: 'view-today' },
       h('div', { class: 'hello' }, h('h1', {}, greet), h('p', { class: 'muted' }, fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))),
       focusCard,
+      sleepFirst ? sleepCard() : null,
       examCard,
       gymCard,
       h('section', { class: 'card' },
-        h('div', { class: 'card-head' }, h('h3', {}, 'Programma di oggi'), h('button', { class: 'btn small', type: 'button', onclick: () => addMenu(today) }, icon('plus', 'ic small'), 'Aggiungi')),
+        h('div', { class: 'card-head' }, h('h3', {}, 'Programma di oggi', studied ? h('span', { class: 'muted small' }, ` · studiato ${fmtMin(studied)}`) : null), h('button', { class: 'btn small', type: 'button', onclick: () => addMenu(today) }, icon('plus', 'ic small'), 'Aggiungi')),
         agendaList(today, items)),
       dietCard,
+      sleepFirst ? null : sleepCard(),
       tomorrow.length ? h('section', { class: 'card' }, h('h3', {}, 'Domani'), agendaList(addDaysISO(today, 1), tomorrow, { compact: true })) : null,
       !st.lessons.length && !st.exams.length ? h('section', { class: 'card tips' },
         h('h3', {}, 'Per iniziare'),

@@ -3,6 +3,7 @@ import { get, update } from './store.js';
 import { h, uid, todayISO, t2m, m2t, WD_LONG, fmtDate, colorFor, TYPE_COLORS } from './util.js';
 import { openSheet, confirmSheet, toast, field, row, input, select, textarea, weekdayPicker, icon } from './ui.js';
 import { suggestGym } from './agenda.js';
+import { syncFromExam } from './views/libretto.js';
 
 const courseList = () => {
   const s = get();
@@ -68,7 +69,7 @@ export function editExam(exam, presetDate) {
   const duration = select([[60, '1 ora'], [90, '1 ora e mezza'], [120, '2 ore'], [150, '2 ore e mezza'], [180, '3 ore'], [240, '4 ore']], e.duration || 120);
   const location = input({ value: e.location || '', placeholder: 'Aula / piattaforma' });
   const cfu = input({ type: 'number', min: 0, max: 30, inputmode: 'numeric', value: e.cfu || '', placeholder: 'es. 6' });
-  const grade = input({ value: e.grade || '', placeholder: 'es. 28 o 30L', maxlength: 4 });
+  const grade = input({ value: e.grade || '', placeholder: 'es. 28 o 30L', maxlength: 6 });
   const notes = textarea({ value: e.notes || '', placeholder: 'Programma, materiale, iscrizione entro…' });
 
   const body = h('div', { class: 'form' },
@@ -76,7 +77,7 @@ export function editExam(exam, presetDate) {
     row(field('Data', date), field('Ora', time, 'Vuoto = tutto il giorno')),
     row(field('Durata', duration), field('CFU', cfu)),
     field('Luogo', location),
-    field('Voto', grade, 'Da compilare dopo l\'esame'),
+    field('Voto', grade, 'Dopo l\'esame: 18–30, 30L o "idoneo". Va anche nel libretto'),
     field('Note', notes));
 
   openSheet(isNew ? 'Nuovo esame' : 'Modifica esame', body, {
@@ -88,7 +89,8 @@ export function editExam(exam, presetDate) {
         if (!date.value) return toast('Inserisci la data');
         const data = { course: name, date: date.value, time: time.value, duration: Number(duration.value), location: location.value.trim(), cfu: cfu.value, grade: grade.value.trim(), notes: notes.value.trim() };
         update((s) => { if (isNew) s.exams.push({ id: uid(), ...data }); else Object.assign(s.exams.find((x) => x.id === e.id), data); });
-        toast('Esame salvato');
+        if (data.grade) syncFromExam(data);
+        toast(data.grade ? 'Esame salvato e aggiunto al libretto' : 'Esame salvato');
         close();
       } }, 'Salva'),
     ],

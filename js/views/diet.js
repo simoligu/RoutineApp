@@ -84,7 +84,7 @@ export function render(rerender) {
   return {
     title: 'Dieta',
     action: { icon: 'settings', label: 'Obiettivi', onclick: editTargets },
-    el: h('div', { class: 'view-diet' }, nav, summary, meals, chart,
+    el: h('div', { class: 'view-diet' }, nav, summary, meals, recipesCard(), chart,
       h('p', { class: 'muted small center' }, 'Valori nutrizionali: database locale (valori medi) e Open Food Facts (open data, licenza ODbL).')),
   };
 }
@@ -104,8 +104,10 @@ function remember(food) {
 }
 
 // ---------- Aggiunta alimento ----------
-export function addFood(meal = defaultMeal(), dateStr) {
+/** Ricerca alimenti. Con `onPick` restituisce l'alimento scelto (es. per le ricette) invece di aggiungerlo al diario. */
+export function addFood(meal = defaultMeal(), dateStr, { onPick, title = 'Aggiungi alimento' } = {}) {
   const date = dateStr || ui.date;
+  const extra = () => [...get().diet.customFoods, ...(onPick ? [] : get().diet.recipes.map(recipeFood))];
   const search = input({ type: 'search', placeholder: 'Cerca: pollo, yogurt greco, Barilla…', autocomplete: 'off', enterkeyhint: 'search' });
   const results = h('div', { class: 'food-results' });
   const body = h('div', { class: 'add-food' },
@@ -113,21 +115,23 @@ export function addFood(meal = defaultMeal(), dateStr) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Codice a barre', title: 'Codice a barre', onclick: () => barcode() }, icon('barcode'))),
     results);
   let ctrl;
-  const sheet = openSheet('Aggiungi alimento', body, { wide: true });
+  const sheet = openSheet(title, body, { wide: true });
 
   const item = (f) => h('button', { type: 'button', class: 'food-pick', onclick: () => pickQuantity(f) },
     h('span', { class: 'fr-main' }, h('strong', {}, f.name), h('small', { class: 'muted' }, [f.brand, `P ${round(f.p, 1)} · C ${round(f.c, 1)} · G ${round(f.f, 1)} per 100 g`].filter(Boolean).join(' · '))),
     h('span', { class: 'fr-kcal' }, f.kcal, h('small', {}, ' kcal')));
 
   const showDefault = () => {
-    const rec = get().diet.recent;
+    const rec = get().diet.recent.filter((f) => !(onPick && f.source === 'recipe'));
+    const recipes = onPick ? [] : get().diet.recipes;
     fill(results,
+      recipes.length ? [h('h4', {}, 'Le tue ricette'), ...recipes.map((r) => item(recipeFood(r)))] : null,
       rec.length ? [h('h4', {}, 'Recenti'), ...rec.slice(0, 15).map(item)] : h('p', { class: 'muted small pad' }, 'Scrivi il nome di un alimento o di un prodotto confezionato. Puoi anche inserire il codice a barre.'),
       h('button', { class: 'btn block', type: 'button', onclick: () => customFood() }, icon('plus', 'ic small'), 'Crea alimento personalizzato'));
   };
 
   const run = debounce(async (q) => {
-    const local = searchLocal(q, get().diet.customFoods);
+    const local = searchLocal(q, extra());
     const offBox = h('div', {}, q.trim().length >= 3 ? h('p', { class: 'muted small pad loading' }, 'Cerco su Open Food Facts…') : null);
     fill(results,
       local.length ? [h('h4', {}, 'Alimenti'), ...local.map(item)] : null,
@@ -151,6 +155,7 @@ export function addFood(meal = defaultMeal(), dateStr) {
 
   function pickQuantity(food) {
     sheet.close();
+    if (onPick) { onPick(food); return; }
     setTimeout(() => quantitySheet(food, { meal, date }), 230);
   }
 
@@ -227,7 +232,7 @@ function quantitySheet(food, { meal, date, entry } = {}) {
 
   openSheet(entry ? 'Modifica quantità' : food.name, h('div', { class: 'form' },
     entry ? h('p', {}, h('strong', {}, food.name)) : null,
-    h('p', { class: 'muted small' }, [food.brand, `${food.kcal} kcal per 100 g`, food.source === 'off' ? 'fonte: Open Food Facts' : food.source === 'custom' ? 'alimento personale' : 'valori medi'].filter(Boolean).join(' · ')),
+    h('p', { class: 'muted small' }, [food.brand, `${food.kcal} kcal per 100 g`, food.source === 'off' ? 'fonte: Open Food Facts' : food.source === 'custom' ? 'alimento personale' : food.source === 'recipe' ? 'valori per 100 g della ricetta' : 'valori medi'].filter(Boolean).join(' · ')),
     row(field('Quantità (g o ml)', grams), field('Pasto', mealSel)),
     chips,
     out), {
@@ -346,5 +351,118 @@ function editTargets() {
       toast('Obiettivi salvati');
       close();
     } }, 'Salva')],
+  });
+}
+
+// ---------- Ricette ----------
+/** Trasforma una ricetta in un "alimento" con valori per 100 g, usabile nel diario. */
+export function recipeFood(r) {
+  const tot = r.ingredients.reduce((t, i) => {
+    const n = nutrientsFor(i.food, i.grams);
+    t.kcal += n.kcal; t.p += n.p; t.c += n.c; t.f += n.f; t.g += Number(i.grams) || 0;
+    return t;
+  }, { kcal: 0, p: 0, c: 0, f: 0, g: 0 });
+  const weight = Number(r.cookedWeight) > 0 ? Number(r.cookedWeight) : tot.g;
+  const k = weight ? 100 / weight : 0;
+  const servings = Number(r.servings) || 1;
+  const portions = [{ label: '1 porzione', g: Math.round(weight / servings) }];
+  if (servings > 1) portions.push({ label: 'tutta', g: Math.round(weight) });
+  return {
+    id: 'r:' + r.id, source: 'recipe', name: r.name, brand: `ricetta · ${servings} ${servings === 1 ? 'porzione' : 'porzioni'}`,
+    kcal: Math.round(tot.kcal * k), p: round(tot.p * k, 1), c: round(tot.c * k, 1), f: round(tot.f * k, 1), portions,
+  };
+}
+
+function recipesCard() {
+  const list = get().diet.recipes;
+  return h('section', { class: 'card' },
+    h('div', { class: 'card-head' }, h('h3', {}, 'Ricette'), h('button', { class: 'btn small', type: 'button', onclick: () => editRecipe() }, icon('plus', 'ic small'), 'Nuova')),
+    list.length
+      ? h('ul', { class: 'food-list' }, list.map((r) => {
+        const f = recipeFood(r);
+        const per = nutrientsFor(f, f.portions[0].g);
+        return h('li', {}, h('button', { type: 'button', class: 'food-row', onclick: () => editRecipe(r) },
+          h('span', { class: 'fr-main' }, h('strong', {}, r.name), h('small', { class: 'muted' }, `${r.ingredients.length} ingredienti · ${f.brand.replace('ricetta · ', '')} · P ${round(per.p)} C ${round(per.c)} G ${round(per.f)} a porzione`)),
+          h('span', { class: 'fr-kcal' }, Math.round(per.kcal), h('small', {}, ' kcal'))));
+      }))
+      : h('p', { class: 'muted small' }, 'Componi i piatti che cucini spesso (es. pasta al tonno = pasta + tonno + olio + passata): l\'app calcola le calorie a porzione e li aggiungi al diario con un tocco.'));
+}
+
+function editRecipe(recipe) {
+  const isNew = !recipe;
+  const r = recipe ? JSON.parse(JSON.stringify(recipe)) : { name: '', servings: 1, cookedWeight: '', ingredients: [] };
+  const name = input({ value: r.name, placeholder: 'es. Pasta al tonno', autocapitalize: 'sentences' });
+  const servings = input({ type: 'number', inputmode: 'numeric', min: 1, max: 30, value: r.servings });
+  const cooked = input({ type: 'number', inputmode: 'numeric', min: 0, value: r.cookedWeight || '', placeholder: 'facoltativo' });
+  const list = h('ul', { class: 'food-list ingredients' });
+  const summary = h('div', { class: 'qty-out' });
+
+  const draw = () => {
+    r.servings = Number(servings.value) || 1;
+    r.cookedWeight = Number(cooked.value) || '';
+    list.replaceChildren(...(r.ingredients.length ? r.ingredients.map((ing, idx) => {
+      const g = input({ type: 'number', inputmode: 'decimal', min: 0, value: ing.grams, class: 'input grams', 'aria-label': `Grammi di ${ing.food.name}` });
+      const kc = h('span', { class: 'fr-kcal' }, Math.round(nutrientsFor(ing.food, ing.grams).kcal));
+      g.addEventListener('input', () => { ing.grams = Number(g.value) || 0; kc.textContent = Math.round(nutrientsFor(ing.food, ing.grams).kcal); drawSummary(); });
+      return h('li', { class: 'ing-row' },
+        h('span', { class: 'fr-main' }, h('strong', {}, ing.food.name), ing.food.brand ? h('small', { class: 'muted' }, ing.food.brand) : null),
+        g, h('span', { class: 'muted small' }, 'g'), kc,
+        h('button', { class: 'icon-btn small', type: 'button', 'aria-label': `Togli ${ing.food.name}`, onclick: () => { r.ingredients.splice(idx, 1); draw(); } }, icon('x')));
+    }) : [h('li', { class: 'muted small pad' }, 'Nessun ingrediente.')]));
+    drawSummary();
+  };
+  const drawSummary = () => {
+    if (!r.ingredients.length) { summary.replaceChildren(); return; }
+    const f = recipeFood(r);
+    const per = nutrientsFor(f, f.portions[0].g);
+    summary.replaceChildren(
+      h('div', { class: 'stat big' }, h('strong', {}, Math.round(per.kcal)), h('span', {}, 'kcal a porzione')),
+      h('div', { class: 'stat' }, h('strong', {}, round(per.p)), h('span', {}, 'proteine g')),
+      h('div', { class: 'stat' }, h('strong', {}, round(per.c)), h('span', {}, 'carbo g')),
+      h('div', { class: 'stat' }, h('strong', {}, round(per.f)), h('span', {}, 'grassi g')));
+  };
+  servings.addEventListener('input', draw);
+  cooked.addEventListener('input', draw);
+  draw();
+
+  const addIng = () => addFood(undefined, undefined, {
+    title: 'Aggiungi ingrediente',
+    onPick: (food) => { r.ingredients.push({ food: { ...food }, grams: food.portions?.[0]?.g || 100 }); draw(); },
+  });
+
+  const valid = () => {
+    if (!name.value.trim()) { toast('Dai un nome alla ricetta'); return false; }
+    if (!r.ingredients.length) { toast('Aggiungi almeno un ingrediente'); return false; }
+    return true;
+  };
+  const persist = () => {
+    const data = { name: name.value.trim(), servings: Number(servings.value) || 1, cookedWeight: Number(cooked.value) || '', ingredients: r.ingredients };
+    let saved;
+    update((s) => {
+      if (isNew) { saved = { id: uid(), ...data }; s.diet.recipes.push(saved); } else { saved = Object.assign(s.diet.recipes.find((x) => x.id === recipe.id), data); }
+    });
+    return saved;
+  };
+
+  openSheet(isNew ? 'Nuova ricetta' : r.name, h('div', { class: 'form' },
+    field('Nome', name),
+    row(field('Porzioni', servings), field('Peso finale cotto (g)', cooked, 'Se lo pesi: rende il calcolo per grammo più preciso')),
+    h('h4', {}, 'Ingredienti (peso crudo)'),
+    list,
+    h('button', { class: 'btn block', type: 'button', onclick: addIng }, icon('plus', 'ic small'), 'Aggiungi ingrediente'),
+    summary), {
+    wide: true,
+    actions: (close) => [
+      !isNew && h('button', { class: 'btn danger ghost', type: 'button', onclick: async () => {
+        if (await confirmSheet(`Eliminare la ricetta "${recipe.name}"?`)) { update((s) => { s.diet.recipes = s.diet.recipes.filter((x) => x.id !== recipe.id); }); close(); }
+      } }, icon('trash', 'ic small')),
+      h('button', { class: 'btn', type: 'button', onclick: () => {
+        if (!valid()) return;
+        const saved = persist();
+        close();
+        setTimeout(() => quantitySheet(recipeFood(saved), { meal: defaultMeal(), date: ui.date }), 230);
+      } }, 'Al diario'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { if (!valid()) return; persist(); toast('Ricetta salvata'); close(); } }, 'Salva'),
+    ],
   });
 }

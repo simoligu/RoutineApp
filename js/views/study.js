@@ -1,20 +1,28 @@
 // Studio: orario delle lezioni, esami (con conto alla rovescia e media), periodo del semestre.
 import { get, update } from '../store.js';
-import { h, uid, todayISO, daysBetween, fmtDate, WD_LONG, colorFor, t2m, round } from '../util.js';
+import { h, uid, todayISO, daysBetween, fmtDate, WD_LONG, colorFor, t2m } from '../util.js';
 import { icon, openSheet, field, row, input, toast, emptyState } from '../ui.js';
 import { editLesson, editExam } from '../editors.js';
+import * as libretto from './libretto.js';
+import * as pomodoro from './pomodoro.js';
+
+const { editLibItem, libStats, statsRow } = libretto;
 
 const ui = { tab: 'exams' };
+export function setStudyTab(t) { ui.tab = t; }
 
 export function render(rerender) {
   const tabs = h('div', { class: 'seg wide' },
-    [['exams', 'Esami'], ['lessons', 'Orario lezioni']].map(([k, l]) =>
+    [['exams', 'Esami'], ['lessons', 'Orario'], ['libretto', 'Libretto'], ['focus', 'Pomodoro']].map(([k, l]) =>
       h('button', { type: 'button', class: ui.tab === k ? 'on' : '', onclick: () => { ui.tab = k; rerender(); } }, l)));
-  return {
-    title: 'Studio',
-    action: { icon: 'plus', label: ui.tab === 'exams' ? 'Nuovo esame' : 'Nuova lezione', onclick: () => (ui.tab === 'exams' ? editExam() : editLesson()) },
-    el: h('div', {}, tabs, ui.tab === 'exams' ? exams() : lessons()),
+  const actions = {
+    exams: { icon: 'plus', label: 'Nuovo esame', onclick: () => editExam() },
+    lessons: { icon: 'plus', label: 'Nuova lezione', onclick: () => editLesson() },
+    libretto: { icon: 'plus', label: 'Aggiungi al libretto', onclick: () => editLibItem() },
+    focus: null,
   };
+  const body = { exams: () => exams(rerender), lessons, libretto: libretto.render, focus: pomodoro.render }[ui.tab] || exams;
+  return { title: 'Studio', action: actions[ui.tab], el: h('div', {}, tabs, body()) };
 }
 
 function gradeValue(g) {
@@ -24,16 +32,11 @@ function gradeValue(g) {
   return n >= 18 && n <= 30 ? n : null;
 }
 
-function exams() {
+function exams(rerender) {
   const all = [...get().exams].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
   const today = todayISO();
   const upcoming = all.filter((e) => e.date >= today && !e.grade);
   const past = all.filter((e) => e.date < today || e.grade).reverse();
-
-  const passed = all.filter((e) => gradeValue(e.grade) != null);
-  const cfuTot = passed.reduce((s, e) => s + (Number(e.cfu) || 0), 0);
-  const weighted = cfuTot ? passed.reduce((s, e) => s + gradeValue(e.grade) * (Number(e.cfu) || 0), 0) / cfuTot : null;
-  const simple = passed.length ? passed.reduce((s, e) => s + gradeValue(e.grade), 0) / passed.length : null;
 
   if (!all.length) return emptyState('Nessun esame inserito. Aggiungi le date degli appelli per vedere il conto alla rovescia.', h('button', { class: 'btn primary', type: 'button', onclick: () => editExam() }, icon('plus', 'ic small'), 'Aggiungi esame'));
 
@@ -52,15 +55,11 @@ function exams() {
   };
 
   return h('div', {},
-    passed.length ? h('div', { class: 'stats' },
-      h('div', { class: 'stat' }, h('strong', {}, passed.length), h('span', {}, 'esami superati')),
-      h('div', { class: 'stat' }, h('strong', {}, cfuTot), h('span', {}, 'CFU')),
-      h('div', { class: 'stat' }, h('strong', {}, weighted != null ? round(weighted, 2) : round(simple, 2)), h('span', {}, weighted != null ? 'media ponderata' : 'media')),
-      weighted != null ? h('div', { class: 'stat' }, h('strong', {}, round((weighted * 110) / 30, 1)), h('span', {}, 'base di laurea')) : null) : null,
+    statsRow(libStats(), () => { ui.tab = 'libretto'; rerender(); }),
     h('h3', { class: 'section-title' }, 'Prossimi'),
     upcoming.length ? h('div', { class: 'list' }, upcoming.map(card)) : h('p', { class: 'muted small' }, 'Nessun esame in arrivo.'),
     past.length ? [h('h3', { class: 'section-title' }, 'Passati e superati'), h('div', { class: 'list' }, past.map(card))] : null,
-    h('p', { class: 'muted small' }, 'Dopo l\'esame apri la scheda e inserisci il voto (es. 28 o 30L): la media si aggiorna da sola.'));
+    h('p', { class: 'muted small' }, 'Dopo l\'esame apri la scheda e inserisci il voto (es. 28 o 30L): finisce anche nel libretto.'));
 }
 
 function lessons() {

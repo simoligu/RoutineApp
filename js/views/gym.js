@@ -5,10 +5,25 @@ import { h, uid, iso, parse, addDays, todayISO, wd, WD_SHORT, fmtDate, t2m, clam
 import { icon, openSheet, field, row, input, select, weekdayPicker, toast } from '../ui.js';
 import { suggestGym, busyIntervals, weekDays } from '../agenda.js';
 import { editGym, nextWorkout } from '../editors.js';
+import { openRestTimer } from './rest.js';
+import * as progress from './progress.js';
 
-const ui = { week: todayISO() };
+const ui = { week: todayISO(), tab: 'week' };
 
 export function render(rerender) {
+  const tabs = h('div', { class: 'seg wide' },
+    [['week', 'Settimana'], ['photos', 'Foto progressi']].map(([k, l]) =>
+      h('button', { type: 'button', class: ui.tab === k ? 'on' : '', onclick: () => { ui.tab = k; rerender(); } }, l)));
+  const restBtn = h('button', { class: 'btn block rest-btn', type: 'button', onclick: openRestTimer }, icon('clock', 'ic small'), 'Timer di recupero');
+  if (ui.tab === 'photos') {
+    return { title: 'Palestra', action: { icon: 'clock', label: 'Timer di recupero', onclick: openRestTimer }, el: h('div', { class: 'view-gym' }, tabs, progress.render(rerender)) };
+  }
+  const view = week(rerender);
+  view.el.prepend(tabs, restBtn);
+  return view;
+}
+
+function week(rerender) {
   const g = get().gym;
   const days = weekDays(parse(ui.week));
   const today = todayISO();
