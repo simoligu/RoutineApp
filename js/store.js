@@ -13,6 +13,7 @@ export function defaults() {
       dayStart: '07:00',   // vista settimanale
       dayEnd: '23:00',
       theme: { mode: 'auto', accent: 'indigo' }, // mode: auto | light | dark
+      backup: { last: '', remind: 7, snooze: '', photos: false }, // promemoria backup ogni `remind` giorni (0 = mai)
     },
     lessons: [],           // [{id, course, weekday 1-7, start, end, room}]
     exams: [],             // [{id, course, date, time, duration, location, notes, cfu, grade}]
@@ -28,7 +29,11 @@ export function defaults() {
       skipExamDays: true,
       split: ['Push', 'Pull', 'Gambe'],
       rest: 90,            // secondi di recupero predefiniti
-      sessions: [],        // [{id, date, start, end, workout, done}]
+      sessions: [],        // [{id, date, start, end, workout, done, notes, log:[{id, name, sets:[{kg, reps, done}]}]}]
+    },
+    body: {
+      weights: {},         // { 'YYYY-MM-DD': kg }
+      goal: '',            // peso obiettivo (kg)
     },
     diet: {
       profile: { sex: 'M', age: 23, height: 175, weight: 70, activity: 1.55, goal: 'maintain' },

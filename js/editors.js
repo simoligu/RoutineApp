@@ -4,6 +4,7 @@ import { h, uid, todayISO, t2m, m2t, WD_LONG, fmtDate, colorFor, TYPE_COLORS } f
 import { openSheet, confirmSheet, toast, field, row, input, select, textarea, weekdayPicker, icon } from './ui.js';
 import { suggestGym } from './agenda.js';
 import { syncFromExam } from './views/libretto.js';
+import { openWorkout } from './views/workout.js';
 
 const courseList = () => {
   const s = get();
@@ -189,7 +190,7 @@ export function editGym(session, presetDate) {
   const end = input({ type: 'time', value: s0.end, step: 300 });
   const workout = input({ value: s0.workout || '', placeholder: 'es. Push, Gambe, Corsa…', list: 'split-list' });
   const done = h('input', { type: 'checkbox', checked: !!s0.done });
-  const notes = textarea({ value: s0.notes || '', placeholder: 'Esercizi, carichi, sensazioni…' });
+  const notes = textarea({ value: s0.notes || '', placeholder: 'Sensazioni, energia, dolori…' });
   const hint = h('p', { class: 'hint-box' });
   const showHint = () => {
     const r = suggestGym(date.value);
@@ -201,15 +202,18 @@ export function editGym(session, presetDate) {
   date.addEventListener('change', showHint);
   showHint();
 
+  let gymSheet;
   const body = h('div', { class: 'form' },
     hint,
     field('Data', date),
     row(field('Inizio', start), field('Fine', end)),
     field('Allenamento', h('div', {}, workout, h('datalist', { id: 'split-list' }, (g.split || []).map((w) => h('option', { value: w }))))),
     h('label', { class: 'check' }, done, h('span', {}, 'Fatto ✓')),
+    !isNew ? h('button', { class: 'btn block', type: 'button', onclick: () => { gymSheet.close(); setTimeout(() => openWorkout(s0.id), 230); } },
+      `Scheda allenamento${s0.log?.length ? ` (${s0.log.length} esercizi)` : ''}`) : null,
     field('Note', notes));
 
-  openSheet(isNew ? 'Sessione in palestra' : 'Modifica sessione', body, {
+  gymSheet = openSheet(isNew ? 'Sessione in palestra' : 'Modifica sessione', body, {
     actions: (close) => [
       !isNew && delBtn(async () => { if (await confirmSheet('Eliminare questa sessione?')) { update((s) => { s.gym.sessions = s.gym.sessions.filter((x) => x.id !== s0.id); }); close(); } }),
       isNew && h('button', { class: 'btn ghost', type: 'button', onclick: () => { const r = showHint(); if (r.ok) { start.value = r.start; end.value = r.end; } } }, 'Usa orario consigliato'),

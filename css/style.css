@@ -408,3 +408,26 @@ textarea.input { resize: vertical; min-height: 64px; }
 .sleep-bars { height: 120px; gap: 3px; }
 .bar-fill.low { background: var(--danger); }
 .swatches.accents { flex-wrap: wrap; margin-top: 10px; }
+
+/* ---- Scheda allenamento, peso, backup ---- */
+.gym-actions { display: flex; align-items: center; gap: 6px; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.ex-list { display: flex; flex-direction: column; gap: 10px; }
+.ex-card { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--bg); }
+.ex-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ex-head strong { font-size: 16px; }
+.ex-prev { margin: 2px 0 6px; }
+.set-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.set-row .set-n { width: 20px; flex: none; text-align: center; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.set-row .input.set-in { width: 68px; flex: none; min-height: 38px; padding: 6px 8px; text-align: center; background: var(--card); }
+.set-row .tick { margin-left: auto; }
+.set-row.done .input.set-in { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); background: var(--ok-soft); }
+.rest-bar { position: sticky; top: -4px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: 10px; border-radius: 12px; background: var(--ok); color: #fff; }
+.rest-bar strong { flex: 1; font-variant-numeric: tabular-nums; }
+.rest-bar .btn { background: rgba(255, 255, 255, .18); border-color: transparent; color: #fff; }
+.lib-grade small { font-size: 11px; font-weight: 500; color: var(--muted); }
+.weight-big { font-size: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.linechart svg { width: 100%; height: auto; display: block; margin: 6px 0; }
+.backup-card { border-left: 5px solid var(--accent); }
+.backup-card .btn-row { margin-bottom: 0; }
+.set-row .set-gap { width: 30px; flex: none; }

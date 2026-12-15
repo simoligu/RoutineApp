@@ -2,6 +2,8 @@
 import { h, uid, todayISO, fmtDate, daysBetween, round } from '../util.js';
 import { icon, openSheet, field, row, input, select, textarea, toast, confirmSheet, emptyState } from '../ui.js';
 import { allPhotos, putPhoto, deletePhoto, prepare } from '../photos.js';
+import { get } from '../store.js';
+import { recordWeight } from './weight.js';
 
 const ui = { compare: false, picked: [] };
 const POSES = [['front', 'Fronte'], ['side', 'Lato'], ['back', 'Retro'], ['other', 'Altro']];
@@ -70,6 +72,8 @@ function addPhoto(rerender) {
       if (!prepared) return toast('Scegli prima una foto');
       try {
         await putPhoto({ id: uid(), created: new Date().toISOString(), date: date.value || todayISO(), pose: pose.value, weight: weight.value ? Number(weight.value) : '', note: note.value.trim(), ...prepared });
+        const d = date.value || todayISO();
+        if (Number(weight.value) > 0 && !get().body.weights[d]) recordWeight(d, Number(weight.value), { ask: false });
         toast('Foto salvata');
         close();
         rerender();

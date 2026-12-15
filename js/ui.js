@@ -22,6 +22,8 @@ export const ICONS = {
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   pin: svg('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
   repeat: svg('<path d="M17 2.5 20.5 6 17 9.5"/><path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5M7 21.5 3.5 18 7 14.5"/><path d="M20.5 13v1.5A3.5 3.5 0 0 1 17 18H3.5"/>'),
+  upload: svg('<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 14v6h14v-6"/>'),
+  scale: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 9a5 5 0 0 1 8 0l-3 3"/>'),
 };
 
 export const icon = (name, cls = 'ic') => h('span', { class: cls, html: ICONS[name] });
@@ -126,4 +128,43 @@ export function ring(value, max, { size = 120, stroke = 11, color = 'var(--accen
   return h('div', { class: 'ring', style: { width: size + 'px', height: size + 'px' } },
     h('div', { html: `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${over ? 'var(--danger)' : color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>` }),
     h('div', { class: 'ring-label' }, h('strong', {}, label), h('span', {}, sub)));
+}
+
+/**
+ * Grafico a linee semplice in SVG.
+ * series: [{ points: [{ d: 'YYYY-MM-DD', v: numero }], color, dots, width, dash }]
+ */
+export function lineChart(series, { height = 170, target, unit = '' } = {}) {
+  const pts = series.flatMap((s) => s.points);
+  if (!pts.length) return h('p', { class: 'muted small pad' }, 'Ancora nessun dato.');
+  const W = 340; const H = height; const L = 38; const R = 10; const T = 10; const B = 24;
+  const day = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000;
+  const xs = pts.map((p) => day(p.d));
+  let x0 = Math.min(...xs); let x1 = Math.max(...xs);
+  if (x0 === x1) { x0 -= 1; x1 += 1; }
+  const vals = pts.map((p) => p.v).concat(target != null && target !== '' ? [Number(target)] : []);
+  let y0 = Math.min(...vals); let y1 = Math.max(...vals);
+  const padY = Math.max((y1 - y0) * 0.12, 0.5);
+  y0 -= padY; y1 += padY;
+  const X = (d) => L + ((day(d) - x0) / (x1 - x0)) * (W - L - R);
+  const Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const fmt = (v) => (Math.abs(y1 - y0) < 10 ? (Math.round(v * 10) / 10) : Math.round(v)).toString().replace('.', ',');
+  const lbl = (d) => `${+d.slice(8, 10)}/${+d.slice(5, 7)}`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico">`;
+  for (let i = 0; i <= 3; i++) {
+    const v = y0 + ((y1 - y0) * i) / 3;
+    svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${fmt(v)}${unit}</text>`;
+  }
+  if (target != null && target !== '') svg += `<line x1="${L}" x2="${W - R}" y1="${Y(Number(target))}" y2="${Y(Number(target))}" stroke="var(--ok)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  const dates = [...new Set(pts.map((p) => p.d))].sort();
+  svg += `<text x="${L}" y="${H - 6}" font-size="10" fill="var(--muted)">${lbl(dates[0])}</text>`;
+  if (dates.length > 1) svg += `<text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="10" fill="var(--muted)">${lbl(dates[dates.length - 1])}</text>`;
+  for (const s of series) {
+    const ps = [...s.points].sort((a, b) => a.d.localeCompare(b.d));
+    if (!ps.length) continue;
+    const c = s.color || 'var(--accent)';
+    if (ps.length > 1) svg += `<polyline fill="none" stroke="${c}" stroke-width="${s.width || 2.5}" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} points="${ps.map((p) => `${X(p.d).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ')}"/>`;
+    if (s.dots !== false) for (const p of ps) svg += `<circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="3" fill="var(--card)" stroke="${c}" stroke-width="2"/>`;
+  }
+  return h('div', { class: 'linechart', html: svg + '</svg>' });
 }

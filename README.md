@@ -11,13 +11,14 @@ Web app (PWA) per gestire la routine da universitario: esami, orario delle lezio
   - orario lezioni settimanale con periodo del semestre e pause (es. vacanze di Natale);
   - **libretto** completo: CFU fatti e mancanti, media ponderata e aritmetica, base di laurea, valore della lode, simulatore "che media mi serve negli esami rimanenti";
   - **Pomodoro**: timer studio/pausa per corso, ore studiate al giorno e per corso. Continua anche se chiudi l'app.
-- **Palestra**: per ogni giorno mostra se gli orari ti permettono di allenarti e propone l'orario libero migliore (con margine tra un impegno e l'altro, momento preferito, niente palestra nei giorni d'esame). "Pianifica la settimana" sceglie da solo i giorni, prima quelli preferiti, e ruota la scheda (es. Push/Pull/Gambe). In più: **timer di recupero** tra le serie (mostrato anche in alto mentre usi l'app) e **foto dei progressi** con confronto prima/dopo, salvate solo sul telefono (IndexedDB).
+- **Palestra**: per ogni giorno mostra se gli orari ti permettono di allenarti e propone l'orario libero migliore (con margine tra un impegno e l'altro, momento preferito, niente palestra nei giorni d'esame). "Pianifica la settimana" sceglie da solo i giorni, prima quelli preferiti, e ruota la scheda (es. Push/Pull/Gambe). In più: **scheda di allenamento** con esercizi, serie, chili e ripetizioni (si ricompila con i carichi dell'ultima volta, il recupero parte da solo quando spunti una serie) e grafici dei progressi per esercizio con massimale stimato; **timer di recupero** tra le serie (mostrato anche in alto mentre usi l'app) e **foto dei progressi** con confronto prima/dopo, salvate solo sul telefono (IndexedDB).
 - **Dieta**: diario per pasto, obiettivi calcolati da profilo (Mifflin-St Jeor), macro, grafico 7 giorni, "ripeti come ieri". Ricerca alimenti su:
   - una base locale di ~100 alimenti comuni (valori medi, funziona anche offline);
   - **Open Food Facts** (database aperto e gratuito, milioni di prodotti confezionati, ricerca per nome o codice a barre);
   - alimenti personali creati da te;
-  - **ricette** composte da più ingredienti, con calorie e macro a porzione (anche col peso cotto).
-- **Impostazioni**: **tema** (automatico/chiaro/scuro) e **colore** principale, backup/ripristino dei dati (JSON, foto incluse se vuoi) ed esportazione `.ics` per Calendario di Apple / Google Calendar.
+  - **ricette** composte da più ingredienti, con calorie e macro a porzione (anche col peso cotto);
+  - **peso corporeo** con grafico, media su 7 giorni, andamento settimanale e peso obiettivo; quando il peso cambia propone di aggiornare gli obiettivi di calorie.
+- **Impostazioni**: **tema** (automatico/chiaro/scuro) e **colore** principale, **backup su iCloud** (su iPhone si apre il pannello Condividi → "Salva in File"; foto incluse se vuoi) con promemoria in "Oggi" ed esportazione `.ics` per Calendario di Apple / Google Calendar.
 
 I dati restano **solo sul dispositivo** (localStorage, foto in IndexedDB). Per spostarli tra PC e iPhone usa backup/ripristino.
 

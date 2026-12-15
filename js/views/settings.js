@@ -1,10 +1,11 @@
-// Impostazioni: backup, esportazione calendario, installazione su iPhone.
-import { get, update, exportJSON, importJSON, resetAll } from '../store.js';
-import { h, todayISO, download, t2m } from '../util.js';
-import { icon, field, row, input, toast, confirmSheet } from '../ui.js';
+// Impostazioni: tema, backup su iCloud, esportazione calendario, installazione su iPhone.
+import { get, update, resetAll } from '../store.js';
+import { h, todayISO, download, t2m, fmtDate } from '../util.js';
+import { icon, field, row, input, select, toast, confirmSheet } from '../ui.js';
 import { buildICS } from '../ics.js';
 import { ACCENTS, MODES } from '../theme.js';
-import { allPhotos, putPhoto, clearPhotos } from '../photos.js';
+import { clearPhotos } from '../photos.js';
+import { saveBackup, restoreBackup, canShareFiles } from '../backup.js';
 
 export function render() {
   const s = get().settings;
@@ -21,19 +22,19 @@ export function render() {
   file.onchange = async () => {
     const f = file.files[0];
     if (!f) return;
-    if (!(await confirmSheet('Il backup sostituirà tutti i dati attuali su questo dispositivo.', 'Ripristina'))) return;
+    if (!(await confirmSheet('Il backup sostituirà tutti i dati attuali su questo dispositivo.', 'Ripristina'))) { file.value = ''; return; }
     try {
-      const data = JSON.parse(await f.text());
-      const photos = Array.isArray(data.photos) ? data.photos : null;
-      delete data.photos;
-      importJSON(JSON.stringify(data));
-      if (photos) { await clearPhotos(); for (const p of photos) await putPhoto(p); }
-      toast(photos ? `Backup ripristinato (${photos.length} foto)` : 'Backup ripristinato');
+      const n = await restoreBackup(f);
+      toast(n ? `Backup ripristinato (${n} foto)` : 'Backup ripristinato');
     } catch (e) { toast('File non valido'); }
     file.value = '';
   };
 
-  const withPhotos = h('input', { type: 'checkbox' });
+  const bk = s.backup || {};
+  const withPhotos = h('input', { type: 'checkbox', checked: !!bk.photos });
+  withPhotos.onchange = () => update((x) => { x.settings.backup = { ...x.settings.backup, photos: withPhotos.checked }; });
+  const remind = select([[0, 'Mai'], [3, 'Ogni 3 giorni'], [7, 'Ogni settimana'], [14, 'Ogni 2 settimane'], [30, 'Ogni mese']], bk.remind ?? 7);
+  remind.onchange = () => update((x) => { x.settings.backup = { ...x.settings.backup, remind: Number(remind.value) }; });
   const theme = s.theme || { mode: 'auto', accent: 'indigo' };
   const setTheme = (patch) => update((x) => { x.settings.theme = { ...theme, ...patch }; });
   const themeCard = h('section', { class: 'card' },
@@ -69,21 +70,16 @@ export function render() {
         h('button', { class: 'btn', type: 'button', onclick: () => { download(`routine-${todayISO()}.ics`, buildICS(), 'text/calendar'); } }, icon('calendar', 'ic small'), 'Esporta calendario (.ics)')),
 
       h('section', { class: 'card' },
-        h('h3', {}, 'Backup dei dati'),
-        h('p', { class: 'muted small' }, `I dati sono salvati solo su questo dispositivo (${counts.lessons.length} lezioni, ${counts.exams.length} esami, ${counts.events.length} impegni, ${Object.keys(counts.diet.log).length} giorni di diario). Fai un backup ogni tanto, e usalo per spostare i dati tra computer e iPhone.`),
+        h('h3', {}, 'Backup su iCloud'),
+        h('p', { class: 'muted small' }, `I dati sono salvati solo su questo dispositivo (${counts.lessons.length} lezioni, ${counts.exams.length} esami, ${counts.gym.sessions.length} allenamenti, ${Object.keys(counts.diet.log).length} giorni di diario). ${bk.last ? 'Ultimo backup: ' + fmtDate(bk.last, { day: 'numeric', month: 'long' }) + '.' : 'Non hai ancora fatto un backup.'}`),
+        h('p', { class: 'muted small' }, canShareFiles()
+          ? 'Tocca "Salva backup", poi nel pannello di condivisione scegli "Salva in File" → iCloud Drive (ad esempio in una cartella "Routine"). Per ripristinare scegli il file da lì.'
+          : 'Sul computer il backup viene scaricato come file. Su iPhone puoi salvarlo direttamente su iCloud Drive.'),
         h('div', { class: 'btn-row' },
-          h('button', { class: 'btn', type: 'button', onclick: async () => {
-            let text = exportJSON();
-            if (withPhotos.checked) {
-              const photos = await allPhotos().catch(() => []);
-              const data = JSON.parse(text);
-              data.photos = photos;
-              text = JSON.stringify(data);
-            }
-            download(`routine-backup-${todayISO()}.json`, text, 'application/json');
-          } }, 'Scarica backup'),
-          h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Ripristina backup')),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => saveBackup({ withPhotos: withPhotos.checked }) }, icon('upload', 'ic small'), 'Salva backup'),
+          h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Ripristina')),
         h('label', { class: 'check' }, withPhotos, h('span', {}, 'Includi le foto dei progressi (file più pesante)')),
+        field('Promemoria in "Oggi"', remind),
         file),
 
       h('section', { class: 'card' },

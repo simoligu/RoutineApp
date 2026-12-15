@@ -6,6 +6,8 @@ import { itemsFor, suggestGym } from '../agenda.js';
 import { agendaList, addMenu, editExam, editGym, nextWorkout, openItem } from '../editors.js';
 import { dayTotals, addFood, macroBars } from './diet.js';
 import { sleepCard } from './sleep.js';
+import { openWorkout } from './workout.js';
+import { backupCard } from '../backup.js';
 import { studyMinutes, fmtMin } from './pomodoro.js';
 
 export function render() {
@@ -40,7 +42,9 @@ export function render() {
     const s = gymToday[0];
     gymCard = h('div', { class: 'card gym-card' + (s.done ? ' done' : '') },
       h('div', {}, h('span', { class: 'eyebrow' }, 'Palestra oggi'), h('strong', {}, `${s.start}–${s.end}${s.workout ? ' · ' + s.workout : ''}`)),
-      h('button', { class: 'btn small' + (s.done ? '' : ' primary'), type: 'button', onclick: () => update((x) => { const y = x.gym.sessions.find((z) => z.id === s.id); y.done = !y.done; }) }, s.done ? 'Fatto ✓' : 'Segna fatto'));
+      h('div', { class: 'gym-actions' },
+        h('button', { class: 'btn small' + (s.done ? '' : ' primary'), type: 'button', onclick: () => openWorkout(s.id) }, icon('gym', 'ic small'), s.done ? 'Scheda' : 'Allenati'),
+        s.done ? h('span', { class: 'pill ok' }, 'fatto') : null));
   } else {
     const sug = suggestGym(today);
     const isPref = st.gym.days.includes(((new Date().getDay() + 6) % 7) + 1);
@@ -77,6 +81,7 @@ export function render() {
         agendaList(today, items)),
       dietCard,
       sleepFirst ? null : sleepCard(),
+      backupCard(),
       tomorrow.length ? h('section', { class: 'card' }, h('h3', {}, 'Domani'), agendaList(addDaysISO(today, 1), tomorrow, { compact: true })) : null,
       !st.lessons.length && !st.exams.length ? h('section', { class: 'card tips' },
         h('h3', {}, 'Per iniziare'),

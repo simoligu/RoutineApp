@@ -3,6 +3,7 @@ import { get, update } from '../store.js';
 import { h, uid, todayISO, addDaysISO, fmtDate, relDay, round, debounce, parse } from '../util.js';
 import { icon, openSheet, field, row, input, select, toast, ring, confirmSheet } from '../ui.js';
 import { searchLocal, searchOFF, lookupBarcode, nutrientsFor, MEALS } from '../foods.js';
+import { weightCard } from './weight.js';
 
 const ui = { date: todayISO() };
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
@@ -84,7 +85,7 @@ export function render(rerender) {
   return {
     title: 'Dieta',
     action: { icon: 'settings', label: 'Obiettivi', onclick: editTargets },
-    el: h('div', { class: 'view-diet' }, nav, summary, meals, recipesCard(), chart,
+    el: h('div', { class: 'view-diet' }, nav, summary, meals, recipesCard(), weightCard(), chart,
       h('p', { class: 'muted small center' }, 'Valori nutrizionali: database locale (valori medi) e Open Food Facts (open data, licenza ODbL).')),
   };
 }
