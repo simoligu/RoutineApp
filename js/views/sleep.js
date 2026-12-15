@@ -16,14 +16,31 @@ function average(days = 7) {
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
 }
 
-/** Ora consigliata per andare a letto stasera, in base al primo impegno di domani. */
+const EARLIEST_BED = 21 * 60 + 30; // prima di così non ha senso consigliare di andare a letto
+
+/**
+ * Orari consigliati per stanotte. Parte dalla sveglia abituale e la anticipa solo se
+ * il primo impegno di domani lo richiede: non consiglia mai di dormire fino al pomeriggio.
+ */
 export function bedtimeTonight() {
   const s = get().sleep;
-  const first = itemsFor(addDaysISO(todayISO(), 1)).find((i) => !i.allDay && i.start);
-  if (!first) return null;
-  const wake = t2m(first.start) - Number(s.prep || 0);
-  const bed = (wake - Number(s.target || 8) * 60 + 1440 * 2) % 1440;
-  return { first, wake: m2t((wake + 1440) % 1440), bed: m2t(bed) };
+  const usual = t2m(s.wake || '07:30');
+  const first = itemsFor(addDaysISO(todayISO(), 1)).find((i) => !i.allDay && i.start && t2m(i.start) >= 5 * 60) || null;
+  const needed = first ? t2m(first.start) - Number(s.prep || 0) : Infinity;
+  const early = needed < usual;
+  const wake = Math.max(early ? needed : usual, 4 * 60);
+  let bed = wake - Number(s.target || 8) * 60; // può essere negativo (= sera prima)
+  const bedClock = (bed + 1440) % 1440;
+  const tooEarly = bed < 0 && bedClock < EARLIEST_BED && bedClock > 12 * 60;
+  if (tooEarly) bed = EARLIEST_BED - 1440;
+  return { first, early, wake: m2t(wake), bed: m2t((bed + 1440) % 1440), sleepMin: wake - bed, short: tooEarly };
+}
+
+function bedtimeText(bt, s) {
+  const sleep = bt.short ? ` (dormirai ${fmtH(bt.sleepMin)}: cerca di recuperare nei prossimi giorni)` : ` per dormire ${String(s.target).replace('.', ',')} ore`;
+  if (bt.early) return `Domani alle ${bt.first.start} hai ${bt.first.title}: sveglia alle ${bt.wake}, a letto entro le ${bt.bed}${sleep}.`;
+  const why = bt.first ? `Domani il primo impegno è alle ${bt.first.start} (${bt.first.title}), quindi` : 'Domani non hai impegni:';
+  return `${why} tieni la sveglia abituale alle ${bt.wake} e vai a letto entro le ${bt.bed}${sleep}. Orari regolari aiutano a dormire meglio.`;
 }
 
 export function sleepCard() {
@@ -48,7 +65,7 @@ export function sleepCard() {
     h('div', { class: 'card-head' }, main,
       h('button', { class: 'btn small' + (last ? '' : ' primary'), type: 'button', onclick: () => openSleep() }, last ? 'Dettagli' : 'Registra')),
     avg ? h('p', { class: 'muted small' }, `Media ultimi 7 giorni: ${fmtH(Math.round(avg))}`, avg < target - 30 ? ' · sotto il tuo obiettivo' : '') : null,
-    bt ? h('p', { class: 'hint-box' }, `Domani alle ${bt.first.start} hai ${bt.first.title}: sveglia alle ${bt.wake}, a letto entro le ${bt.bed} per dormire ${s.target} ore.`) : null);
+    bt ? h('p', { class: 'hint-box' }, bedtimeText(bt, s)) : null);
 }
 
 export function openSleep(dateStr = todayISO()) {
@@ -82,6 +99,7 @@ export function openSleep(dateStr = todayISO()) {
 
   const target = select([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5].map((n) => [n, `${String(n).replace('.', ',')} ore`]), s.target);
   const prep = select([[30, '30 min'], [45, '45 min'], [60, '1 ora'], [75, '1 ora e 15'], [90, '1 ora e 30'], [120, '2 ore']], s.prep);
+  const usualWake = input({ type: 'time', value: s.wake || '07:30', step: 300 });
 
   openSheet('Sonno', h('div', { class: 'form' },
     field('Notte che finisce il', date, 'Il giorno in cui ti sei svegliato'),
@@ -92,13 +110,15 @@ export function openSleep(dateStr = todayISO()) {
     chart,
     average(7) ? h('p', { class: 'muted small' }, `Media 7 giorni: ${fmtH(Math.round(average(7)))} · 14 giorni: ${fmtH(Math.round(average(14)))}`) : null,
     h('h4', {}, 'Obiettivo'),
-    row(field('Ore di sonno', target), field('Tempo per prepararti', prep, 'Prima del primo impegno'))), {
+    row(field('Ore di sonno', target), field('Tempo per prepararti', prep, 'Prima del primo impegno')),
+    field('Sveglia abituale', usualWake, 'Il consiglio per la sera parte da qui e la anticipa solo se un impegno lo richiede')), {
     actions: (close) => [h('button', { class: 'btn primary', type: 'button', onclick: () => {
       if (!date.value) return toast('Scegli la data');
       update((st) => {
         st.sleep.log[date.value] = { bed: bed.value, wake: wake.value, quality };
         st.sleep.target = Number(target.value);
         st.sleep.prep = Number(prep.value);
+        if (usualWake.value) st.sleep.wake = usualWake.value;
       });
       toast(`Sonno del ${fmtDate(date.value, { day: 'numeric', month: 'short' })} salvato`);
       close();

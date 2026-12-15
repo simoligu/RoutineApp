@@ -1,6 +1,6 @@
 // Service worker: rende l'app disponibile offline.
 // Quando modifichi i file dell'app, aumenta VERSION così i telefoni scaricano la nuova versione.
-const VERSION = 'routine-v5';
+const VERSION = 'routine-v6';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/store.js', './js/util.js', './js/ui.js', './js/agenda.js', './js/editors.js', './js/foods.js', './js/ics.js', './js/theme.js', './js/timers.js', './js/photos.js', './js/backup.js',
