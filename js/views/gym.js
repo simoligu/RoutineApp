@@ -13,7 +13,7 @@ const ui = { week: todayISO(), tab: 'week' };
 
 export function render(rerender) {
   const tabs = h('div', { class: 'seg wide' },
-    [['week', 'Settimana'], ['exercises', 'Esercizi'], ['photos', 'Foto']].map(([k, l]) =>
+    [['week', 'Settimana'], ['exercises', 'Schede'], ['photos', 'Foto']].map(([k, l]) =>
       h('button', { type: 'button', class: ui.tab === k ? 'on' : '', onclick: () => { ui.tab = k; rerender(); } }, l)));
   const restBtn = h('button', { class: 'btn block rest-btn', type: 'button', onclick: openRestTimer }, icon('clock', 'ic small'), 'Timer di recupero');
   if (ui.tab === 'exercises') {
@@ -160,12 +160,14 @@ function editPrefs() {
     row(field('Palestra aperta dalle', ws), field('alle', we)),
     row(field('Margine tra impegni', buffer), field('Momento preferito', pref)),
     h('label', { class: 'check' }, skip, h('span', {}, 'Niente palestra nei giorni d\'esame')),
-    field('Scheda (rotazione)', split, 'Separati da virgola: vengono assegnati a turno alle sessioni')), {
+    (g.templates || []).length
+      ? h('p', { class: 'muted small' }, `Rotazione degli allenamenti: ${(g.templates || []).map((t) => t.name).join(' → ')} (segue le tue schede, in Palestra → Schede).`)
+      : field('Scheda (rotazione)', split, 'Separati da virgola: vengono assegnati a turno alle sessioni')), {
     actions: (close) => [h('button', { class: 'btn primary', type: 'button', onclick: () => {
       if (t2m(we.value) - t2m(ws.value) < Number(duration.value)) return toast('La fascia oraria è più corta della durata');
       update((s) => Object.assign(s.gym, {
         days: days.getValue(), perWeek: Number(perWeek.value), duration: Number(duration.value), windowStart: ws.value, windowEnd: we.value,
-        buffer: Number(buffer.value), preferred: pref.value, skipExamDays: skip.checked, split: split.value.split(',').map((x) => x.trim()).filter(Boolean),
+        buffer: Number(buffer.value), preferred: pref.value, skipExamDays: skip.checked, split: (s.gym.templates || []).length ? s.gym.templates.map((t) => t.name) : split.value.split(',').map((x) => x.trim()).filter(Boolean),
       }));
       toast('Preferenze salvate');
       close();

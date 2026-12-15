@@ -1,11 +1,11 @@
 // Service worker: rende l'app disponibile offline.
 // Quando modifichi i file dell'app, aumenta VERSION così i telefoni scaricano la nuova versione.
-const VERSION = 'routine-v4';
+const VERSION = 'routine-v5';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/store.js', './js/util.js', './js/ui.js', './js/agenda.js', './js/editors.js', './js/foods.js', './js/ics.js', './js/theme.js', './js/timers.js', './js/photos.js', './js/backup.js',
   './js/views/today.js', './js/views/calendar.js', './js/views/study.js', './js/views/gym.js', './js/views/diet.js', './js/views/settings.js',
-  './js/views/libretto.js', './js/views/pomodoro.js', './js/views/rest.js', './js/views/progress.js', './js/views/sleep.js', './js/views/workout.js', './js/views/weight.js',
+  './js/views/libretto.js', './js/views/pomodoro.js', './js/views/rest.js', './js/views/progress.js', './js/views/sleep.js', './js/views/workout.js', './js/views/templates.js', './js/views/weight.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
 

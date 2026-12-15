@@ -29,7 +29,8 @@ export function defaults() {
       skipExamDays: true,
       split: ['Push', 'Pull', 'Gambe'],
       rest: 90,            // secondi di recupero predefiniti
-      sessions: [],        // [{id, date, start, end, workout, done, notes, log:[{id, name, sets:[{kg, reps, done}]}]}]
+      sessions: [],        // [{id, date, start, end, workout, done, notes, log:[{id, name, sets:[{kg, reps, done}], min, max, rest, up}]}]
+      templates: [],       // schede fisse: [{id, name, exercises:[{id, name, sets, min, max, rest}]}]
     },
     body: {
       weights: {},         // { 'YYYY-MM-DD': kg }

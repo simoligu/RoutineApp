@@ -431,3 +431,23 @@ textarea.input { resize: vertical; min-height: 64px; }
 .backup-card { border-left: 5px solid var(--accent); }
 .backup-card .btn-row { margin-bottom: 0; }
 .set-row .set-gap { width: 30px; flex: none; }
+
+/* ---- Schede fisse ---- */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; }
+.section-head .section-title { margin: 0; }
+.btn-row.tight { margin: 0; flex-wrap: nowrap; }
+.btn-row.tight .btn { flex: none; }
+.tpl-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.tpl-card.next { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.tpl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.tpl-title { display: flex; align-items: center; gap: 6px; }
+.tpl-main small { line-height: 1.35; }
+.tpl-ex .ex-head .input { flex: 1; min-width: 0; }
+.tpl-row { display: flex; gap: 6px; margin-top: 8px; align-items: flex-end; }
+.tpl-row label { display: flex; flex-direction: column; gap: 2px; }
+.tpl-row label.grow { flex: 1; min-width: 0; }
+.tpl-row .input.set-in { width: 56px; }
+.preset-card { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; cursor: pointer; }
+.preset-card:active { border-color: var(--accent); }
+.ex-target { margin: 2px 0 0; color: var(--muted); font-weight: 600; }
+.ex-up { margin: 4px 0; padding: 6px 10px; border-radius: 10px; background: var(--ok-soft); color: var(--ok); font-size: 13px; font-weight: 600; }

@@ -2,9 +2,10 @@
 // con "come l'ultima volta", timer di recupero automatico e grafici dei progressi.
 import { get, update } from '../store.js';
 import { h, uid, todayISO, fmtDate, m2t, nowMinutes, round } from '../util.js';
-import { icon, openSheet, field, input, toast, confirmSheet, emptyState, lineChart } from '../ui.js';
+import { icon, openSheet, field, input, select, toast, confirmSheet, emptyState, lineChart } from '../ui.js';
 import { startRest, rest, restLeft, addRest, stopRest, onTick, fmtMs, unlockAudio } from '../timers.js';
 import { nextWorkout } from '../editors.js';
+import { templates, templateFor, planExercise, templatesSection, repsLabel, restLabel } from './templates.js';
 
 export const EXERCISES = [
   'Panca piana', 'Panca inclinata con manubri', 'Croci ai cavi', 'Dip', 'Military press', 'Lento avanti con manubri', 'Alzate laterali',
@@ -39,12 +40,15 @@ function previousSession(s) {
 }
 
 /** Apre la scheda di oggi (o ne crea una sessione adesso). */
-export function startWorkoutToday() {
+export function startWorkoutToday(workout) {
   const today = todayISO();
   let s = get().gym.sessions.find((x) => x.date === today && !x.done) || get().gym.sessions.find((x) => x.date === today);
-  if (!s) {
+  if (s && workout && !s.done && !(s.log || []).some((e) => e.sets.some((x) => x.done)) && s.workout !== workout) {
+    // sessione di oggi ancora da iniziare: usa la scheda scelta
+    update((st) => { const x = st.gym.sessions.find((y) => y.id === s.id); x.workout = workout; x.log = []; });
+  } else if (!s || (workout && s.done)) {
     const now = Math.floor(nowMinutes() / 5) * 5;
-    s = { id: uid(), date: today, start: m2t(now), end: m2t(Math.min(now + Number(get().gym.duration || 90), 1439)), workout: nextWorkout(today), done: false, notes: '' };
+    s = { id: uid(), date: today, start: m2t(now), end: m2t(Math.min(now + Number(get().gym.duration || 90), 1439)), workout: workout || nextWorkout(today), done: false, notes: '' };
     update((st) => { st.gym.sessions.push(s); });
   }
   openWorkout(s.id);
@@ -56,23 +60,36 @@ export function openWorkout(sessionId) {
   const s0 = find();
   if (!s0) return;
 
-  // prima apertura: ricopia esercizi e carichi dell'ultima volta (da completare)
+  // prima apertura: parte dalla scheda fissa, oppure ricopia l'ultima volta
   let log = JSON.parse(JSON.stringify(s0.log || []));
-  let copiedFrom = null;
-  if (!log.length) {
-    const prev = previousSession(s0);
-    if (prev) {
-      copiedFrom = prev.date;
-      log = prev.log.map((ex) => ({ id: uid(), name: ex.name, sets: ex.sets.map((x) => ({ kg: x.kg, reps: x.reps, done: false })) }));
+  let source = null;
+  const build = (workout) => {
+    const tpl = templateFor(workout);
+    const me = { ...find(), workout };
+    if (tpl) {
+      source = { type: 'tpl', name: tpl.name };
+      return tpl.exercises.map((t) => {
+        const plan = planExercise(t, lastPerformance(t.name, me));
+        return { id: uid(), name: t.name, sets: plan.sets, min: t.min, max: t.max, rest: t.rest, up: plan.up, moreReps: !!plan.moreReps };
+      });
     }
-  }
+    const prev = previousSession(me);
+    if (prev) {
+      source = { type: 'copy', date: prev.date };
+      return prev.log.map((ex) => ({ id: uid(), name: ex.name, sets: ex.sets.map((x) => ({ kg: x.kg, reps: x.reps, done: false })), min: ex.min, max: ex.max, rest: ex.rest }));
+    }
+    source = null;
+    return [];
+  };
+  if (!log.length) log = build(s0.workout);
   const persist = () => update((st) => { find(st).log = JSON.parse(JSON.stringify(log)); });
-  if (copiedFrom) persist();
+  if (source) persist();
 
   const list = h('div', { class: 'ex-list' });
   const restBar = h('div', { class: 'rest-bar', hidden: true });
 
   const draw = () => {
+    drawInfo(); // eslint-disable-line no-use-before-define
     list.replaceChildren(...(log.length ? log.map(exCard) : [emptyState('Aggiungi il primo esercizio. La prossima volta che fai questo allenamento la scheda si compila da sola con i carichi di oggi.')]));
   };
 
@@ -90,7 +107,7 @@ export function openWorkout(sessionId) {
         if (!st.done && !(Number(st.reps) > 0)) { toast('Scrivi le ripetizioni fatte'); reps.focus(); return; }
         st.done = !st.done;
         persist();
-        if (st.done) startRest(get().gym.rest || 90);
+        if (st.done) startRest(ex.rest || get().gym.rest || 90);
         draw();
       };
       return h('div', { class: 'set-row' + (st.done ? ' done' : '') },
@@ -105,6 +122,9 @@ export function openWorkout(sessionId) {
         h('button', { type: 'button', class: 'icon-btn small', 'aria-label': `Togli ${ex.name}`, onclick: async () => {
           if (await confirmSheet(`Togliere ${ex.name} da questo allenamento?`, 'Togli')) { log.splice(ei, 1); persist(); draw(); }
         } }, icon('trash'))),
+      ex.min ? h('p', { class: 'small ex-target' }, `Obiettivo ${ex.sets.length}×${repsLabel(ex)}${ex.rest ? ` · recupero ${restLabel(ex.rest)}` : ''}`) : null,
+      ex.up ? h('p', { class: 'ex-up' }, `↑ +${fmtKg(ex.up)} kg: la volta scorsa hai chiuso tutte le serie a ${ex.max} ripetizioni`) : null,
+      ex.moreReps ? h('p', { class: 'ex-up' }, '↑ Una ripetizione in più: la volta scorsa hai chiuso tutte le serie al massimo') : null,
       prev ? h('p', { class: 'muted small ex-prev' }, `Ultima volta (${fmtDate(prev.date, { day: 'numeric', month: 'short' })}): ${prev.sets.map(setText).join(' · ')}`) : null,
       rows,
       h('button', { type: 'button', class: 'link-btn', onclick: () => {
@@ -153,10 +173,35 @@ export function openWorkout(sessionId) {
     if (rest.running) restTime.textContent = `Recupero ${fmtMs(restLeft())}`;
   });
 
+  // scelta della scheda (finché non hai fatto nessuna serie)
+  const info = h('div');
+  const drawInfo = () => {
+    const started = log.some((e) => e.sets.some((x) => x.done));
+    const tpls = templates();
+    const parts = [];
+    if (tpls.length && !started) {
+      const cur = find().workout || '';
+      const opts = [...tpls.map((t) => [t.name, `Scheda: ${t.name}`]), ...(templateFor(cur) || !cur ? [] : [[cur, cur]]), ['', 'Allenamento libero']];
+      const sel = select(opts, templateFor(cur)?.name ?? cur);
+      sel.setAttribute('aria-label', 'Scheda');
+      sel.onchange = () => {
+        const w = sel.value;
+        update((st) => { find(st).workout = w; });
+        log = w ? build(w) : (source = null, []);
+        persist(); draw();
+        const t = sheetRef?.sheet.querySelector('.sheet-head h2'); if (t) t.textContent = titleText();
+      };
+      parts.push(sel);
+    }
+    if (source?.type === 'copy') parts.push(h('p', { class: 'hint-box' }, `Esercizi copiati dall'allenamento del ${fmtDate(source.date, { day: 'numeric', month: 'long' })}: aggiorna carichi e ripetizioni e spunta le serie fatte.`));
+    else if (source?.type === 'tpl' && !started) parts.push(h('p', { class: 'hint-box' }, 'Carichi presi dall\'ultima volta. Spunta ogni serie quando la finisci: parte il recupero.'));
+    info.replaceChildren(...parts);
+  };
+  const titleText = () => `${find().workout || 'Allenamento'} · ${fmtDate(s0.date, { day: 'numeric', month: 'short' })}`;
+
   draw();
-  const title = `${s0.workout || 'Allenamento'} · ${fmtDate(s0.date, { day: 'numeric', month: 'short' })}`;
-  openSheet(title, h('div', { class: 'workout' },
-    copiedFrom ? h('p', { class: 'hint-box' }, `Scheda copiata dall'allenamento del ${fmtDate(copiedFrom, { day: 'numeric', month: 'long' })}: aggiorna carichi e ripetizioni e spunta le serie fatte.`) : null,
+  const sheetRef = openSheet(titleText(), h('div', { class: 'workout' },
+    info,
     restBar,
     list,
     h('button', { class: 'btn block', type: 'button', onclick: addExercise }, icon('plus', 'ic small'), 'Aggiungi esercizio')), {
@@ -168,6 +213,7 @@ export function openWorkout(sessionId) {
         if (!done.length) return toast('Spunta almeno una serie fatta');
         const vol = done.reduce((a, x) => a + (Number(x.kg) || 0) * (Number(x.reps) || 0), 0);
         update((st) => { const x = find(st); x.log = JSON.parse(JSON.stringify(log)); x.done = true; });
+        drawInfo();
         stopRest();
         toast(`Allenamento finito: ${done.length} serie${vol ? `, ${Math.round(vol)} kg sollevati` : ''}`);
         close();
@@ -199,11 +245,14 @@ export function exerciseStats() {
 
 export function renderExercises() {
   const stats = exerciseStats();
+  const today = todayISO();
+  const next = get().gym.sessions.find((x) => x.date === today && !x.done)?.workout || nextWorkout(today);
   return h('div', {},
-    h('button', { class: 'btn primary block', type: 'button', onclick: startWorkoutToday }, icon('gym', 'ic small'), 'Inizia l\'allenamento di oggi'),
+    h('button', { class: 'btn primary block', type: 'button', onclick: () => startWorkoutToday(templateFor(next)?.name) }, icon('gym', 'ic small'), `Inizia l'allenamento di oggi${next ? ` (${next})` : ''}`),
+    templatesSection({ next, onStart: (t) => startWorkoutToday(t.name) }),
     !stats.length
-      ? emptyState('Qui vedrai i progressi di ogni esercizio. Apri un allenamento (anche dal pulsante qui sopra), aggiungi gli esercizi e spunta le serie fatte.')
-      : [h('h3', { class: 'section-title' }, 'I tuoi esercizi'),
+      ? emptyState('Qui vedrai i progressi di ogni esercizio, dopo il primo allenamento con le serie spuntate.')
+      : [h('h3', { class: 'section-title' }, 'Progressi per esercizio'),
         h('div', { class: 'list' }, stats.map((ex) => {
           const last = ex.hist[ex.hist.length - 1];
           const first = ex.hist[0];
