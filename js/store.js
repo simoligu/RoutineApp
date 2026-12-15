@@ -57,7 +57,8 @@ export function defaults() {
     sleep: {
       target: 8,           // ore
       prep: 60,            // minuti per prepararsi prima del primo impegno
-      wake: '07:30',       // sveglia abituale: non si consiglia mai di svegliarsi più tardi
+      wake: '07:30',       // sveglia fissa dal lunedì al venerdì: non si consiglia mai di svegliarsi più tardi
+      wakeWeekend: '09:00', // sveglia fissa sabato e domenica
       log: {},             // { 'YYYY-MM-DD' (giorno del risveglio): {bed, wake, quality, note} }
     },
   };

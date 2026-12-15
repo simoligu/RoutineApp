@@ -1,6 +1,6 @@
 // Sonno: registro notte per notte, media, e a che ora andare a letto in base agli impegni di domani.
 import { get, update } from '../store.js';
-import { h, todayISO, addDaysISO, parse, t2m, m2t, round, fmtDate } from '../util.js';
+import { h, todayISO, addDaysISO, parse, t2m, m2t, round, fmtDate, wd } from '../util.js';
 import { openSheet, field, row, input, select, toast } from '../ui.js';
 import { itemsFor } from '../agenda.js';
 
@@ -16,6 +16,14 @@ function average(days = 7) {
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
 }
 
+const DAY_NAMES = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+
+/** Sveglia fissa per un certo giorno (feriale o weekend). */
+export function wakeFor(dateStr) {
+  const s = get().sleep;
+  return wd(parse(dateStr)) >= 6 ? (s.wakeWeekend || s.wake || '09:00') : (s.wake || '07:30');
+}
+
 const EARLIEST_BED = 21 * 60 + 30; // prima di così non ha senso consigliare di andare a letto
 
 /**
@@ -24,8 +32,9 @@ const EARLIEST_BED = 21 * 60 + 30; // prima di così non ha senso consigliare di
  */
 export function bedtimeTonight() {
   const s = get().sleep;
-  const usual = t2m(s.wake || '07:30');
-  const first = itemsFor(addDaysISO(todayISO(), 1)).find((i) => !i.allDay && i.start && t2m(i.start) >= 5 * 60) || null;
+  const tomorrow = addDaysISO(todayISO(), 1);
+  const usual = t2m(wakeFor(tomorrow));
+  const first = itemsFor(tomorrow).find((i) => !i.allDay && i.start && t2m(i.start) >= 5 * 60) || null;
   const needed = first ? t2m(first.start) - Number(s.prep || 0) : Infinity;
   const early = needed < usual;
   const wake = Math.max(early ? needed : usual, 4 * 60);
@@ -33,14 +42,14 @@ export function bedtimeTonight() {
   const bedClock = (bed + 1440) % 1440;
   const tooEarly = bed < 0 && bedClock < EARLIEST_BED && bedClock > 12 * 60;
   if (tooEarly) bed = EARLIEST_BED - 1440;
-  return { first, early, wake: m2t(wake), bed: m2t((bed + 1440) % 1440), sleepMin: wake - bed, short: tooEarly };
+  return { first, early, wake: m2t(wake), bed: m2t((bed + 1440) % 1440), sleepMin: wake - bed, short: tooEarly, day: DAY_NAMES[wd(parse(tomorrow)) - 1] };
 }
 
 function bedtimeText(bt, s) {
   const sleep = bt.short ? ` (dormirai ${fmtH(bt.sleepMin)}: cerca di recuperare nei prossimi giorni)` : ` per dormire ${String(s.target).replace('.', ',')} ore`;
   if (bt.early) return `Domani alle ${bt.first.start} hai ${bt.first.title}: sveglia alle ${bt.wake}, a letto entro le ${bt.bed}${sleep}.`;
-  const why = bt.first ? `Domani il primo impegno è alle ${bt.first.start} (${bt.first.title}), quindi` : 'Domani non hai impegni:';
-  return `${why} tieni la sveglia abituale alle ${bt.wake} e vai a letto entro le ${bt.bed}${sleep}. Orari regolari aiutano a dormire meglio.`;
+  const why = bt.first ? `Domani il primo impegno è alle ${bt.first.start} (${bt.first.title}):` : 'Domani non hai impegni:';
+  return `${why} tieni la sveglia fissa del ${bt.day} alle ${bt.wake} e vai a letto entro le ${bt.bed}${sleep}. Orari regolari aiutano a dormire meglio.`;
 }
 
 export function sleepCard() {
@@ -72,8 +81,9 @@ export function openSleep(dateStr = todayISO()) {
   const s = get().sleep;
   const e = s.log[dateStr] || {};
   const date = input({ type: 'date', value: dateStr });
-  const bed = input({ type: 'time', value: e.bed || '23:30', step: 300 });
-  const wake = input({ type: 'time', value: e.wake || '07:30', step: 300 });
+  const defWake = t2m(wakeFor(dateStr));
+  const bed = input({ type: 'time', value: e.bed || m2t((defWake - Number(s.target || 8) * 60 + 1440) % 1440), step: 300 });
+  const wake = input({ type: 'time', value: e.wake || m2t(defWake), step: 300 });
   let quality = e.quality || 0;
   const q = h('div', { class: 'quality' }, [1, 2, 3, 4, 5].map((n) => h('button', {
     type: 'button', class: 'qbtn' + (quality === n ? ' on' : ''), title: QUALITY[n], 'aria-label': QUALITY[n],
@@ -100,6 +110,7 @@ export function openSleep(dateStr = todayISO()) {
   const target = select([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5].map((n) => [n, `${String(n).replace('.', ',')} ore`]), s.target);
   const prep = select([[30, '30 min'], [45, '45 min'], [60, '1 ora'], [75, '1 ora e 15'], [90, '1 ora e 30'], [120, '2 ore']], s.prep);
   const usualWake = input({ type: 'time', value: s.wake || '07:30', step: 300 });
+  const weekendWake = input({ type: 'time', value: s.wakeWeekend || s.wake || '09:00', step: 300 });
 
   openSheet('Sonno', h('div', { class: 'form' },
     field('Notte che finisce il', date, 'Il giorno in cui ti sei svegliato'),
@@ -111,7 +122,9 @@ export function openSleep(dateStr = todayISO()) {
     average(7) ? h('p', { class: 'muted small' }, `Media 7 giorni: ${fmtH(Math.round(average(7)))} · 14 giorni: ${fmtH(Math.round(average(14)))}`) : null,
     h('h4', {}, 'Obiettivo'),
     row(field('Ore di sonno', target), field('Tempo per prepararti', prep, 'Prima del primo impegno')),
-    field('Sveglia abituale', usualWake, 'Il consiglio per la sera parte da qui e la anticipa solo se un impegno lo richiede')), {
+    h('h4', {}, 'Sveglia fissa'),
+    row(field('Lunedì–venerdì', usualWake), field('Sabato e domenica', weekendWake)),
+    h('p', { class: 'muted small' }, 'Ti svegli a quest\'ora anche senza impegni: la sera l\'app ti dice a che ora andare a letto per dormire le tue ore. Se un impegno è prima, anticipa la sveglia; non la sposta mai più tardi.')), {
     actions: (close) => [h('button', { class: 'btn primary', type: 'button', onclick: () => {
       if (!date.value) return toast('Scegli la data');
       update((st) => {
@@ -119,6 +132,7 @@ export function openSleep(dateStr = todayISO()) {
         st.sleep.target = Number(target.value);
         st.sleep.prep = Number(prep.value);
         if (usualWake.value) st.sleep.wake = usualWake.value;
+        if (weekendWake.value) st.sleep.wakeWeekend = weekendWake.value;
       });
       toast(`Sonno del ${fmtDate(date.value, { day: 'numeric', month: 'short' })} salvato`);
       close();
